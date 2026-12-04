@@ -69,9 +69,9 @@ export type RepoChange = "refs" | "index" | "worktree" | "tasks" | "work";
 type Listen = (event: string, fn: () => void) => Promise<() => void>;
 let listenImpl: Listen | null = null;
 
-/** Call `fn` whenever the repository changes in one of the `changes` ways.
- * Returns the function that stops listening. */
-export function onRepoChange(changes: RepoChange[], fn: () => void): () => void {
+/** Call `fn` whenever the backend sends one of `events`. Returns the
+ * function that stops listening. */
+export function onEvents(events: string[], fn: () => void): () => void {
   let stopped = false;
   const stops: (() => void)[] = [];
   (async () => {
@@ -80,8 +80,8 @@ export function onRepoChange(changes: RepoChange[], fn: () => void): () => void 
         ? (await import("@tauri-apps/api/event")).listen
         : (await import("./mock")).listen;
     }
-    for (const change of changes) {
-      const stop = await listenImpl(`${change}-changed`, fn);
+    for (const event of events) {
+      const stop = await listenImpl(event, fn);
       if (stopped) stop();
       else stops.push(stop);
     }
@@ -92,6 +92,12 @@ export function onRepoChange(changes: RepoChange[], fn: () => void): () => void 
   };
 }
 
+/** Call `fn` whenever the repository changes in one of the `changes` ways.
+ * Returns the function that stops listening. */
+export function onRepoChange(changes: RepoChange[], fn: () => void): () => void {
+  return onEvents(changes.map((change) => `${change}-changed`), fn);
+}
+
 export const api = {
   currentRepo: () => call<RepoInfo | null>("current_repo"),
   openRepo: (path: string) => call<RepoInfo>("open_repo", { path }),
@@ -99,7 +105,8 @@ export const api = {
   /** Pops the shared undo stack: any section's last change. */
   undo: () => call<string>("undo"),
   openUrl: (url: string) => call<void>("open_url", { url }),
-  /** The oldest passphrase/password prompt from git or ssh, if one waits. */
+  /** The oldest passphrase/password prompt from git or ssh, if one waits.
+   * Ask when the `askpass` event comes (see `onEvents`). */
   askpassPending: () => call<Credential | null>("askpass_pending"),
   /** `null` cancels. */
   askpassAnswer: (id: number, answer: string | null) => call<void>("askpass_answer", { id, answer }),

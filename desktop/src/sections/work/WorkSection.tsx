@@ -4,7 +4,7 @@ import type { LineComment, Pull, RunPatch, TaskDetail, TaskPull, TaskSummary, Wo
 import { activityAt, matches, moveTo, shelve, workItems, type Filter, type WorkItem } from "./items";
 import { isOpen } from "../agents/status";
 import { catchUpPrompt, restorePrompt } from "../agents/prompts";
-import { useChanged, usePoll, useRepoChanges, useStored, GITHUB_POLL_MS, GITHUB_LIVE_MS } from "../../shared/hooks";
+import { keep, useChanged, usePoll, useRepoChanges, useStored, GITHUB_POLL_MS, GITHUB_LIVE_MS } from "../../shared/hooks";
 import { useHere, useShell, type Target } from "../../shared/app";
 import { EmptyState } from "../../shared/Layout";
 import { Sidebar } from "./Sidebar";
@@ -124,7 +124,7 @@ export function WorkSection({ embedded }: { embedded?: EmbeddedTask } = {}) {
     } catch {
       return; // Not GitHub, or no `gh`: tasks just have no PRs.
     }
-    setPulls(Object.fromEntries(list.map((p) => [p.task, p])));
+    setPulls(keep<Record<string, TaskPull>>(Object.fromEntries(list.map((p) => [p.task, p]))));
     const now = new Set(list.filter((p) => p.pull.state === "merged" || p.pull.state === "closed").map((p) => p.task));
     if (merged.current)
       for (const p of list)
