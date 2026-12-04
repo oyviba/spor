@@ -272,7 +272,8 @@ struct Credential {
 }
 
 /// The oldest credential prompt from a fetch, pull or push that's waiting
-/// for the user, if any. The window polls this.
+/// for the user, if any. The window asks when the `askpass` event says one
+/// arrived, and after answering one.
 #[tauri::command(async)]
 fn askpass_pending(app: State<App>) -> Option<Credential> {
     let mut asks = app.asks.lock().unwrap();
@@ -472,6 +473,12 @@ pub fn run() {
         .manage(app)
         .setup(|tauri| {
             let handle = tauri.handle();
+            // A passphrase or password prompt from git or ssh: the window
+            // asks for it (`askpass_pending`) when told, instead of polling.
+            let to = handle.clone();
+            spor::askpass::on_request(move || {
+                let _ = to.emit("askpass", ());
+            });
             let repo = handle.state::<App>().repo.lock().unwrap().clone();
             if let Some(repo) = repo {
                 watch_repo(handle, &repo);

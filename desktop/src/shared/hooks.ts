@@ -14,6 +14,14 @@ export function useNow(ms = 1000, active = true): number {
   return now;
 }
 
+/** For a state setter: keep the old value when `next` has the same
+ * contents, so a poll that brings back the same answer doesn't re-render
+ * everything below it. Polls run while the window sits in the background,
+ * and re-rendering on each one grew the web view's memory without end. */
+export function keep<T>(next: T): (old: T) => T {
+  return (old) => (old === next || JSON.stringify(old) === JSON.stringify(next) ? old : next);
+}
+
 /** Same values, in order? */
 function same(a: unknown[], b: unknown[]): boolean {
   return a.length === b.length && a.every((x, i) => Object.is(x, b[i]));

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
 import type { InboxGithub, InboxTask } from "../../types";
-import { usePoll, GITHUB_POLL_MS } from "../../shared/hooks";
+import { keep, usePoll, GITHUB_POLL_MS } from "../../shared/hooks";
 import { EmptyState, PageHeader, ScopeHeader } from "../../shared/Layout";
 import { Bot, CircleX, PullRequest, Refresh } from "../../shared/Icons";
 import { ago } from "../agents/transcript";
@@ -44,8 +44,8 @@ export function useInbox(roots: string[], active: boolean): Inbox {
   const [asked, setAsked] = useState(0);
   // Not reordered by switching repositories, so that doesn't ask GitHub again.
   const key = [...roots].sort().join("\n");
-  usePoll(async () => setTasks(await api.inboxTasks(roots)), 3000, [key], active);
-  usePoll(async () => setGithub(await api.inboxGithub(roots)), GITHUB_POLL_MS, [key, asked], active, true);
+  usePoll(async () => setTasks(keep<InboxTask[] | null>(await api.inboxTasks(roots))), 3000, [key], active);
+  usePoll(async () => setGithub(keep<InboxGithub | null>(await api.inboxGithub(roots))), GITHUB_POLL_MS, [key, asked], active, true);
   const seen = seenTasks();
   return {
     items: inboxItems(tasks ?? [], github, seen),

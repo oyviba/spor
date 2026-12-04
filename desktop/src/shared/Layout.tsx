@@ -168,7 +168,12 @@ export function RepoPanel({ color, changed, children }: { color: string; changed
   const { repo, state, recent, openRepo, menu, workspaceName } = shell;
   const [heads, setHeads] = useState<Map<string, RepoHead>>(new Map());
   const load = () =>
-    api.repoHeads(recent).then((list) => setHeads(new Map(list.map((h) => [h.path, h]))), () => undefined);
+    api.repoHeads(recent).then(
+      (list) =>
+        // The same heads as last time (the 30 s backstop, say): keep the map.
+        setHeads((old) => (JSON.stringify([...old.values()]) === JSON.stringify(list) ? old : new Map(list.map((h) => [h.path, h])))),
+      () => undefined,
+    );
   const paths = recent.join("\n");
   useRepoChanges(load, ["refs"], [paths, repo.root]);
   useEffect(() => {

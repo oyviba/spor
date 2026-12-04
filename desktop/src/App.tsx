@@ -1,7 +1,7 @@
 import { Activity, Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, errorText, type SyncAction } from "./api";
+import { api, errorText, onEvents, type SyncAction } from "./api";
 import type { BranchInfo, Credential, RepoInfo, RepoState, TaskSummary, WorkItemInfo } from "./types";
-import { KeepScroll, usePoll, useRepoChanges, useStored } from "./shared/hooks";
+import { KeepScroll, keep, usePoll, useRepoChanges, useStored } from "./shared/hooks";
 import { ShellContext, useShell, type SectionId, type Shell, type Target, type ToastAction } from "./shared/app";
 import { Alert, Bot, Branch, Chevron, ChevronLeft, Gear, History as HistoryIcon, InboxIcon, IssueIcon, Play, PullRequest, Sparkle, X } from "./shared/Icons";
 import { Button } from "./shared/Button";
@@ -257,16 +257,19 @@ export function App() {
         .catch(() => undefined);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // git or ssh waiting on a passphrase or password (fetch, pull, push).
-  usePoll(
-    async () => {
-      const ask = await api.askpassPending();
-      setCredential((old) => (old?.id === ask?.id ? old : ask));
-    },
-    700,
-    [],
-    !!repo,
-  );
+  // git or ssh waiting on a passphrase or password (fetch, pull, push):
+  // the backend says when one arrives. (This was a poll every 700 ms, which
+  // kept the window busy, and growing, while it sat in the background.)
+  const checkCredential = useCallback(async () => {
+    const ask = await api.askpassPending().catch(() => null);
+    setCredential((old) => (old?.id === ask?.id ? old : ask));
+  }, []);
+  const hasRepo = !!repo;
+  useEffect(() => {
+    if (!hasRepo) return;
+    checkCredential();
+    return onEvents(["askpass"], checkCredential);
+  }, [hasRepo, checkCredential]);
 
   // Fetch quietly every few minutes so "behind" is true without asking.
   useEffect(() => {
@@ -287,7 +290,7 @@ export function App() {
       const next = await api.repoState();
       noticeNewCommits(lastState.current, next);
       lastState.current = next;
-      setState(next);
+      setState(keep<RepoState | null>(next));
     } catch {
       // Shown by whatever section fails next; the chrome just goes quiet.
     }
@@ -327,7 +330,7 @@ export function App() {
   // commits are refs, the rest is in `.git/spor/tasks`.
   const reloadTasks = useCallback(async () => {
     const list = await api.listTasks();
-    setTasks(list);
+    setTasks(keep(list));
     // Starts held back by the limit on agents at once go when a slot is free.
     if (list.some((t) => t.waiting != null)) api.startWaiting().catch(() => {});
     const waiting = list.filter((t) => t.asks > 0);
@@ -853,7 +856,8 @@ export function App() {
           ask={credential}
           onAnswer={(answer) => {
             setCredential(null);
-            api.askpassAnswer(credential.id, answer).catch(fail);
+            // Another prompt may be waiting behind this one.
+            api.askpassAnswer(credential.id, answer).then(checkCredential, fail);
           }}
         />
       )}

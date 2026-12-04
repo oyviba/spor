@@ -22,6 +22,9 @@ static CANCELLED: AtomicBool = AtomicBool::new(false);
 
 static SERVER: OnceLock<Option<Server>> = OnceLock::new();
 
+/// Told when a prompt arrives, so the app can show it without polling.
+static ON_REQUEST: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+
 struct Server {
     socket: PathBuf,
     requests: Mutex<Receiver<Request>>,
@@ -96,6 +99,12 @@ pub fn env() -> Option<Vec<(&'static str, std::ffi::OsString)>> {
     ])
 }
 
+/// Call `notify` (from another thread) whenever a prompt arrives, then
+/// take it with [`next_request`]. Set once; later calls are ignored.
+pub fn on_request(notify: impl Fn() + Send + Sync + 'static) {
+    let _ = ON_REQUEST.set(Box::new(notify));
+}
+
 /// The next prompt waiting for a dialog, if any.
 pub fn next_request() -> Option<Request> {
     let server = SERVER.get()?.as_ref()?;
@@ -154,6 +163,9 @@ fn serve(mut stream: std::os::unix::net::UnixStream, tx: Sender<Request>) {
     };
     if tx.send(request).is_err() {
         return;
+    }
+    if let Some(notify) = ON_REQUEST.get() {
+        notify();
     }
     let response = match answer.recv() {
         Ok(Some(answer)) => format!("y{answer}"),
